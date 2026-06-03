@@ -1,0 +1,17 @@
+{
+  "expo": {
+    "name": "QNL Mobility",
+    "slug": "qnl-mobility",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.qnl.mobility"
+    },
+    "android": {
+      "package": "com.qnl.mobility"
+    },
+    "newArchEnabled": true
+  }
+}

@@ -1,0 +1,2458 @@
+openapi: 3.0.3
+info:
+  title: QNL Mobility DMS API
+  description: |
+    Backend REST API for the QNL Mobility Dealer Management System.
+
+    **Base URL:** `http://localhost:5000`
+
+    **Authentication:** All protected routes require a Bearer JWT token obtained from `/api/auth/login`.
+
+    **Roles:**
+    - `Super Admin` — full system access
+    - `Admin` — manage Staff / Manager / Driver / user
+    - `Manager` — read staff, approve orders, SLA management
+    - `Staff` — execute operational tasks
+    - `Driver` — task acceptance and delivery tracking
+    - `user` — customer (own orders / test drives)
+
+    **Workflow Stages (in order):**
+    Verification → Sales → Insurance → RTO → PDI → Accessories → Accounts → Delivery
+  version: "1.0.0"
+  contact:
+    email: qnlsoftware.ai@gmail.com
+
+servers:
+  - url: http://localhost:5000
+    description: Local development
+
+tags:
+  - name: Auth
+    description: Authentication & profile
+  - name: Vehicles
+    description: Vehicle inventory management
+  - name: Orders
+    description: Order lifecycle & workflow
+  - name: Test Drives
+    description: Test drive bookings & fleet vehicles
+  - name: Notifications
+    description: User notifications
+  - name: Documents
+    description: Document upload & verification
+  - name: PDI
+    description: Pre-Delivery Inspection
+  - name: Yard
+    description: Yard zone & stock management
+  - name: Users
+    description: User management (Admin+)
+  - name: Dashboard
+    description: KPI stats & charts
+  - name: Reports
+    description: Operational metrics
+  - name: SLA
+    description: SLA settings & status
+  - name: Workflow
+    description: Order workflow stage control
+  - name: Audit Logs
+    description: System audit trail
+  - name: Maintenance
+    description: Vehicle maintenance records
+  - name: Driver
+    description: Driver tasks & location
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+      example:
+        error: "Something went wrong"
+
+    User:
+      type: object
+      properties:
+        id:          { type: integer }
+        name:        { type: string }
+        email:       { type: string, format: email }
+        role:        { type: string, enum: [Super Admin, Admin, Manager, Staff, Driver, user] }
+        avatar:      { type: string, nullable: true }
+        location:    { type: string, nullable: true }
+        is_blocked:  { type: boolean, nullable: true }
+        created_at:  { type: string, format: date-time }
+
+    AuthResponse:
+      type: object
+      properties:
+        token: { type: string }
+        user:  { $ref: '#/components/schemas/User' }
+
+    VehicleImage:
+      type: object
+      properties:
+        id:           { type: integer }
+        vehicle_id:   { type: integer }
+        url:          { type: string }
+        is_primary:   { type: boolean }
+        color:        { type: string, nullable: true }
+        created_at:   { type: string, format: date-time }
+
+    Vehicle:
+      type: object
+      properties:
+        id:                   { type: integer }
+        model:                { type: string }
+        type:                 { type: string, example: SUV }
+        status:               { type: string, enum: [available, booked, sold], default: available }
+        price:                { type: number, format: float }
+        year:                 { type: integer }
+        fuel_type:            { type: string, example: Petrol }
+        transmission:         { type: string, example: Automatic }
+        engine:               { type: string, nullable: true }
+        registration_number:  { type: string, nullable: true }
+        description:          { type: string, nullable: true }
+        color:                { type: string, nullable: true }
+        colors:               { type: array, items: { type: string } }
+        features:             { type: object }
+        image_url:            { type: string, nullable: true }
+        images:               { type: array, items: { $ref: '#/components/schemas/VehicleImage' } }
+        yard_id:              { type: integer, nullable: true }
+        added_by_id:          { type: integer, nullable: true }
+        added_by_name:        { type: string, nullable: true }
+        created_at:           { type: string, format: date-time }
+
+    Order:
+      type: object
+      properties:
+        id:                   { type: integer }
+        customer_name:        { type: string }
+        user_id:              { type: integer }
+        vehicle_id:           { type: integer, nullable: true }
+        amount:               { type: number, format: float }
+        colour:               { type: string, nullable: true }
+        delivery_type:        { type: string, enum: [home, pickup], default: home }
+        pickup_date:          { type: string, format: date, nullable: true }
+        pickup_time:          { type: string, nullable: true }
+        address:              { type: string, nullable: true }
+        city:                 { type: string, nullable: true }
+        zip_code:             { type: string, nullable: true }
+        phone:                { type: string, nullable: true }
+        showroom:             { type: string, nullable: true }
+        status:               { type: string, enum: [pending, active, processing, shipped, delivered, cancelled, blocked, completed] }
+        payment_status:       { type: string, enum: [pending, completed], default: pending }
+        current_department:   { type: string }
+        delivery_step:        { type: integer }
+        sla_deadline:         { type: string, format: date-time, nullable: true }
+        escalated:            { type: boolean }
+        verified_at:          { type: string, format: date-time, nullable: true }
+        verified_by_id:       { type: integer, nullable: true }
+        vehicle_model:        { type: string, nullable: true }
+        vehicle_image_url:    { type: string, nullable: true }
+        registration_number:  { type: string, nullable: true }
+        created_at:           { type: string, format: date-time }
+
+    TestDrive:
+      type: object
+      properties:
+        id:                   { type: integer }
+        customer_name:        { type: string }
+        user_id:              { type: integer }
+        vehicle_id:           { type: integer }
+        scheduled_at:         { type: string, format: date-time }
+        phone:                { type: string, nullable: true }
+        assigned_executive:   { type: string, nullable: true }
+        notes:                { type: string, nullable: true }
+        colour:               { type: string, nullable: true }
+        location_type:        { type: string, enum: [Showroom, Home], default: Showroom }
+        dealership:           { type: string, nullable: true }
+        booking_ref:          { type: string }
+        status:               { type: string, enum: [pending, confirmed, completed, cancelled] }
+        created_at:           { type: string, format: date-time }
+
+    FleetVehicle:
+      type: object
+      properties:
+        id:                   { type: integer }
+        model:                { type: string }
+        registration_number:  { type: string, nullable: true }
+        type:                 { type: string, default: SUV }
+        fuel_type:            { type: string, default: Petrol }
+        transmission:         { type: string, default: Manual }
+        engine:               { type: string, nullable: true }
+        status:               { type: string, enum: [available, in_use], default: available }
+        image_url:            { type: string, nullable: true }
+        images:               { type: array, items: { type: object } }
+        year:                 { type: integer }
+        price:                { type: number, format: float }
+        created_at:           { type: string, format: date-time }
+
+    Notification:
+      type: object
+      properties:
+        id:         { type: integer }
+        user_id:    { type: integer }
+        type:       { type: string }
+        message:    { type: string }
+        is_read:    { type: boolean }
+        created_at: { type: string, format: date-time }
+
+    Document:
+      type: object
+      properties:
+        id:         { type: integer }
+        user_id:    { type: integer }
+        order_id:   { type: integer, nullable: true }
+        type:       { type: string }
+        file_url:   { type: string, nullable: true }
+        status:     { type: string, enum: [pending, verified, failed] }
+        created_at: { type: string, format: date-time }
+
+    PdiReport:
+      type: object
+      properties:
+        id:           { type: integer }
+        vehicle_id:   { type: integer }
+        status:       { type: string, enum: [Pending, Passed, Failed] }
+        inspector:    { type: string, nullable: true }
+        notes:        { type: string, nullable: true }
+        vehicle:      { type: string }
+        reg:          { type: string }
+        created_at:   { type: string, format: date-time }
+
+    Yard:
+      type: object
+      properties:
+        id:       { type: integer }
+        name:     { type: string }
+        location: { type: string }
+        capacity: { type: integer }
+        manager:  { type: string, nullable: true }
+        status:   { type: string, enum: [Active, Inactive], default: Active }
+
+    WorkflowStage:
+      type: object
+      properties:
+        id:           { type: integer }
+        order_id:     { type: integer }
+        department:   { type: string }
+        stage_index:  { type: integer }
+        status:       { type: string, enum: [pending, in_progress, completed] }
+        started_at:   { type: string, format: date-time, nullable: true }
+        completed_at: { type: string, format: date-time, nullable: true }
+        notes:        { type: string, nullable: true }
+        remarks:      { type: string, nullable: true }
+
+    AuditLog:
+      type: object
+      properties:
+        id:           { type: integer }
+        user_id:      { type: integer, nullable: true }
+        user_name:    { type: string, nullable: true }
+        user_role:    { type: string, nullable: true }
+        action:       { type: string }
+        entity_type:  { type: string, nullable: true }
+        entity_id:    { type: integer, nullable: true }
+        old_value:    { type: object, nullable: true }
+        new_value:    { type: object, nullable: true }
+        remarks:      { type: string, nullable: true }
+        created_at:   { type: string, format: date-time }
+
+    MaintenanceRecord:
+      type: object
+      properties:
+        id:               { type: integer }
+        vehicle_id:       { type: integer }
+        vehicle_model:    { type: string }
+        registration_number: { type: string }
+        service_type:     { type: string }
+        service_date:     { type: string, format: date, nullable: true }
+        next_service_date:{ type: string, format: date, nullable: true }
+        odometer:         { type: number, nullable: true }
+        cost:             { type: number, format: float, nullable: true }
+        technician:       { type: string, nullable: true }
+        notes:            { type: string, nullable: true }
+        created_at:       { type: string, format: date-time }
+
+    DriverTask:
+      type: object
+      properties:
+        id:                 { type: integer }
+        vehicle_id:         { type: integer, nullable: true }
+        vehicle_model:      { type: string, nullable: true }
+        registration_number:{ type: string, nullable: true }
+        image_url:          { type: string, nullable: true }
+        from_yard_id:       { type: integer, nullable: true }
+        from_yard_name:     { type: string, nullable: true }
+        from_yard_location: { type: string, nullable: true }
+        to_showroom:        { type: string }
+        driver_id:          { type: integer, nullable: true }
+        driver_name:        { type: string, nullable: true }
+        notes:              { type: string, nullable: true }
+        priority:           { type: string, enum: [normal, high, urgent], default: normal }
+        status:             { type: string, enum: [pending, accepted, in_transit, completed] }
+        accepted_at:        { type: string, format: date-time, nullable: true }
+        picked_at:          { type: string, format: date-time, nullable: true }
+        completed_at:       { type: string, format: date-time, nullable: true }
+        created_at:         { type: string, format: date-time }
+
+security:
+  - bearerAuth: []
+
+paths:
+
+  # ─────────────────────────────────────────
+  # AUTH
+  # ─────────────────────────────────────────
+
+  /api/auth/register:
+    post:
+      tags: [Auth]
+      summary: Register a new customer account
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, password]
+              properties:
+                name:     { type: string }
+                email:    { type: string, format: email }
+                password: { type: string, minLength: 6 }
+      responses:
+        '201':
+          description: Registered successfully
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+        '400': { description: Missing fields }
+        '409': { description: Email already registered }
+
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      summary: Login and receive JWT token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:    { type: string, format: email }
+                password: { type: string }
+      responses:
+        '200':
+          description: Logged in
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+        '401': { description: Invalid credentials }
+
+  /api/auth/me:
+    get:
+      tags: [Auth]
+      summary: Get current user profile
+      responses:
+        '200':
+          description: Current user
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '401': { description: Unauthorized }
+        '404': { description: User not found }
+
+  /api/auth/profile:
+    put:
+      tags: [Auth]
+      summary: Update own profile (name, location, avatar; role only for Super Admin)
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:     { type: string }
+                location: { type: string }
+                avatar:   { type: string }
+                role:     { type: string, description: "Only respected when caller is Super Admin" }
+      responses:
+        '200':
+          description: Updated profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+
+  /api/auth/logout:
+    post:
+      tags: [Auth]
+      summary: Logout (client-side token invalidation)
+      security: []
+      responses:
+        '200':
+          description: Logged out
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string }
+
+  # ─────────────────────────────────────────
+  # VEHICLES
+  # ─────────────────────────────────────────
+
+  /api/vehicles:
+    get:
+      tags: [Vehicles]
+      summary: List inventory vehicles (not in any yard)
+      security: []
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [available, booked, sold] }
+        - name: type
+          in: query
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Array of vehicles
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Vehicle' }
+
+    post:
+      tags: [Vehicles]
+      summary: Create a new vehicle with up to 10 images
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [model]
+              properties:
+                model:               { type: string }
+                type:                { type: string }
+                status:              { type: string, default: available }
+                price:               { type: number }
+                year:                { type: integer }
+                fuel_type:           { type: string }
+                transmission:        { type: string }
+                engine:              { type: string }
+                registration_number: { type: string }
+                description:         { type: string }
+                color:               { type: string }
+                colors:              { type: string, description: JSON-encoded array of color strings }
+                features:            { type: string, description: JSON-encoded features object }
+                primaryIndex:        { type: integer, description: Index of the primary image (0-based) }
+                imageColors:         { type: string, description: JSON-encoded array of per-image color strings }
+                images:
+                  type: array
+                  items: { type: string, format: binary }
+      responses:
+        '201':
+          description: Vehicle created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Vehicle' }
+        '400': { description: model is required }
+
+  /api/vehicles/{id}:
+    get:
+      tags: [Vehicles]
+      summary: Get vehicle by ID (includes all images)
+      security: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Vehicle detail
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Vehicle' }
+        '404': { description: Vehicle not found }
+
+    put:
+      tags: [Vehicles]
+      summary: Update vehicle fields (no image change)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                model:        { type: string }
+                type:         { type: string }
+                status:       { type: string }
+                price:        { type: number }
+                year:         { type: integer }
+                fuel_type:    { type: string }
+                transmission: { type: string }
+                engine:       { type: string }
+                color:        { type: string }
+      responses:
+        '200':
+          description: Updated vehicle
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Vehicle' }
+        '404': { description: Vehicle not found }
+
+    delete:
+      tags: [Vehicles]
+      summary: Delete vehicle and associated images
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string }
+
+  /api/vehicles/{id}/images:
+    post:
+      tags: [Vehicles]
+      summary: Add images to an existing vehicle
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                images:
+                  type: array
+                  items: { type: string, format: binary }
+                imageColors:
+                  type: string
+                  description: JSON-encoded array of color strings per image
+      responses:
+        '200':
+          description: Updated images array
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/VehicleImage' }
+
+  /api/vehicles/{id}/images/{imgId}:
+    delete:
+      tags: [Vehicles]
+      summary: Delete a specific vehicle image
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+        - name: imgId
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Remaining images
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/VehicleImage' }
+        '404': { description: Image not found }
+
+  /api/vehicles/{id}/images/{imgId}/primary:
+    patch:
+      tags: [Vehicles]
+      summary: Set an image as primary for a vehicle
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+        - name: imgId
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Primary image updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  primaryUrl: { type: string }
+                  images:
+                    type: array
+                    items: { $ref: '#/components/schemas/VehicleImage' }
+        '404': { description: Image not found }
+
+  # ─────────────────────────────────────────
+  # ORDERS
+  # ─────────────────────────────────────────
+
+  /api/orders:
+    get:
+      tags: [Orders]
+      summary: List orders (customers see own orders; staff see all)
+      responses:
+        '200':
+          description: Array of orders
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Order' }
+
+    post:
+      tags: [Orders]
+      summary: Create a new order / booking
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [customer_name, vehicle_id]
+              properties:
+                customer_name: { type: string }
+                vehicle_id:    { type: integer }
+                amount:        { type: number }
+                colour:        { type: string }
+                delivery_type: { type: string, enum: [home, pickup], default: home }
+                pickup_date:   { type: string, format: date }
+                pickup_time:   { type: string }
+                address:       { type: string }
+                city:          { type: string }
+                zip_code:      { type: string }
+                phone:         { type: string }
+                showroom:      { type: string }
+      responses:
+        '201':
+          description: Order created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        '400': { description: Missing required fields }
+
+  /api/orders/{id}:
+    get:
+      tags: [Orders]
+      summary: Get order by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Order detail
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        '403': { description: Not authorized }
+        '404': { description: Order not found }
+
+    delete:
+      tags: [Orders]
+      summary: Delete order — Super Admin / Admin only
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string }
+
+  /api/orders/{id}/verify:
+    patch:
+      tags: [Orders]
+      summary: Verify a booking — advances to PDI (Staff / Manager / Admin)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Order advanced to PDI
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        '400': { description: Order not pending verification }
+        '403': { description: Not authorized }
+
+  /api/orders/{id}/accounts-complete:
+    patch:
+      tags: [Orders]
+      summary: Accounts department clears order — advances to Delivery
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                payment_mode:    { type: string, example: Full Payment }
+                payment_ref:     { type: string }
+                finance_company: { type: string }
+                loan_amount:     { type: number }
+                down_payment:    { type: number }
+                remarks:         { type: string }
+      responses:
+        '200':
+          description: Order advanced to Delivery
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        '400': { description: Order is not in Accounts stage }
+
+  /api/orders/{id}/booking-details:
+    patch:
+      tags: [Orders]
+      summary: Update booking details (customer-editable fields)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                delivery_type: { type: string, enum: [home, pickup] }
+                address:       { type: string }
+                city:          { type: string }
+                zip_code:      { type: string }
+                phone:         { type: string }
+                showroom:      { type: string }
+                colour:        { type: string }
+                pickup_date:   { type: string, format: date }
+                pickup_time:   { type: string }
+      responses:
+        '200':
+          description: Updated order
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+
+  /api/orders/{id}/schedule-delivery:
+    patch:
+      tags: [Orders]
+      summary: Customer schedules delivery date and time
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pickup_date, pickup_time]
+              properties:
+                pickup_date: { type: string, format: date }
+                pickup_time: { type: string }
+                address:     { type: string }
+                city:        { type: string }
+      responses:
+        '200':
+          description: Delivery scheduled
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+
+  /api/orders/{id}/status:
+    patch:
+      tags: [Orders]
+      summary: Update order status / payment status / assigned staff (Staff+)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status:         { type: string }
+                payment_status: { type: string, enum: [pending, completed] }
+                assigned_staff: { type: string }
+      responses:
+        '200':
+          description: Updated order
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        '403': { description: Not authorized }
+
+  /api/orders/{id}/step:
+    patch:
+      tags: [Orders]
+      summary: Advance delivery step (0–10) — Staff+
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [delivery_step]
+              properties:
+                delivery_step: { type: integer, minimum: 0, maximum: 10 }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+
+  /api/orders/{id}/cancel:
+    patch:
+      tags: [Orders]
+      summary: Cancel an order (admin or own order)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Cancelled
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+
+  /api/orders/{id}/block:
+    patch:
+      tags: [Orders]
+      summary: Toggle block/unblock an order (Admin / Super Admin / Manager)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Toggled
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+
+  # ─────────────────────────────────────────
+  # TEST DRIVES
+  # ─────────────────────────────────────────
+
+  /api/test-drives/fleet:
+    get:
+      tags: [Test Drives]
+      summary: List all fleet vehicles (with images)
+      security: []
+      responses:
+        '200':
+          description: Fleet vehicles
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/FleetVehicle' }
+
+    post:
+      tags: [Test Drives]
+      summary: Add a vehicle to the test drive fleet
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [model]
+              properties:
+                model:               { type: string }
+                registration_number: { type: string }
+                type:                { type: string, default: SUV }
+                fuel_type:           { type: string, default: Petrol }
+                transmission:        { type: string, default: Manual }
+                engine:              { type: string }
+                status:              { type: string, default: available }
+                year:                { type: integer }
+                price:               { type: number }
+                image:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: Fleet vehicle created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FleetVehicle' }
+
+  /api/test-drives/fleet/{id}/images:
+    post:
+      tags: [Test Drives]
+      summary: Add images to a fleet vehicle
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                images:
+                  type: array
+                  items: { type: string, format: binary }
+      responses:
+        '201':
+          description: Images added
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { type: object }
+
+  /api/test-drives/fleet/images/{imageId}/primary:
+    patch:
+      tags: [Test Drives]
+      summary: Set a fleet vehicle image as primary
+      parameters:
+        - name: imageId
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Primary set
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+
+  /api/test-drives/fleet/images/{imageId}:
+    delete:
+      tags: [Test Drives]
+      summary: Delete a fleet vehicle image
+      parameters:
+        - name: imageId
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+
+  /api/test-drives/fleet/{id}/status:
+    patch:
+      tags: [Test Drives]
+      summary: Update fleet vehicle status
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [available, in_use] }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FleetVehicle' }
+
+  /api/test-drives/fleet/{id}:
+    delete:
+      tags: [Test Drives]
+      summary: Delete a fleet vehicle
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string }
+
+  /api/test-drives:
+    get:
+      tags: [Test Drives]
+      summary: List test drive bookings (own for customers; latest 50 for staff)
+      responses:
+        '200':
+          description: Test drives
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/TestDrive' }
+
+    post:
+      tags: [Test Drives]
+      summary: Book a test drive
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [customer_name, vehicle_id, scheduled_at]
+              properties:
+                customer_name:      { type: string }
+                vehicle_id:         { type: integer }
+                scheduled_at:       { type: string, format: date-time }
+                phone:              { type: string }
+                assigned_executive: { type: string }
+                notes:              { type: string }
+                colour:             { type: string }
+                location_type:      { type: string, enum: [Showroom, Home], default: Showroom }
+                dealership:         { type: string }
+      responses:
+        '201':
+          description: Test drive booked
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TestDrive' }
+
+  /api/test-drives/{id}/status:
+    patch:
+      tags: [Test Drives]
+      summary: Update test drive status
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [pending, confirmed, completed, cancelled] }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TestDrive' }
+
+  /api/test-drives/{id}:
+    delete:
+      tags: [Test Drives]
+      summary: Delete a test drive booking
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string }
+
+  # ─────────────────────────────────────────
+  # NOTIFICATIONS
+  # ─────────────────────────────────────────
+
+  /api/notifications:
+    get:
+      tags: [Notifications]
+      summary: Get latest 20 notifications for current user
+      responses:
+        '200':
+          description: Notifications
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Notification' }
+
+  /api/notifications/read-all:
+    patch:
+      tags: [Notifications]
+      summary: Mark all notifications as read
+      responses:
+        '200':
+          description: All marked as read
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string }
+
+  /api/notifications/{id}/read:
+    patch:
+      tags: [Notifications]
+      summary: Mark a single notification as read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Marked as read
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string }
+
+  # ─────────────────────────────────────────
+  # DOCUMENTS
+  # ─────────────────────────────────────────
+
+  /api/documents:
+    get:
+      tags: [Documents]
+      summary: List documents (customers see own; staff see all with filters)
+      parameters:
+        - name: order_id
+          in: query
+          schema: { type: integer }
+        - name: status
+          in: query
+          schema: { type: string, enum: [pending, verified, failed] }
+      responses:
+        '200':
+          description: Documents
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Document' }
+
+    post:
+      tags: [Documents]
+      summary: Upload a document
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [type]
+              properties:
+                type:     { type: string, description: "e.g. ID, Insurance, RC Book" }
+                order_id: { type: integer }
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: Document uploaded
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Document' }
+
+  /api/documents/link-order:
+    patch:
+      tags: [Documents]
+      summary: Link previously uploaded documents to an order
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [order_id, doc_ids]
+              properties:
+                order_id: { type: integer }
+                doc_ids:
+                  type: array
+                  items: { type: integer }
+      responses:
+        '200':
+          description: Linked
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+
+  /api/documents/{id}/status:
+    patch:
+      tags: [Documents]
+      summary: Update document verification status
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [pending, verified, failed] }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Document' }
+        '400': { description: Invalid status }
+        '404': { description: Not found }
+
+  # ─────────────────────────────────────────
+  # PDI
+  # ─────────────────────────────────────────
+
+  /api/pdi:
+    get:
+      tags: [PDI]
+      summary: List all PDI reports (with vehicle, order, and customer details)
+      responses:
+        '200':
+          description: PDI reports
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/PdiReport' }
+
+  /api/pdi/{id}:
+    put:
+      tags: [PDI]
+      summary: Update PDI report status / inspector / notes. When status=Passed the order advances to Accounts.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status:    { type: string, enum: [Pending, Passed, Failed] }
+                inspector: { type: string }
+                notes:     { type: string }
+      responses:
+        '200':
+          description: Updated PDI report
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PdiReport' }
+        '404': { description: Not found }
+
+    delete:
+      tags: [PDI]
+      summary: Delete PDI report — Super Admin only
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  id: { type: integer }
+        '403': { description: Super Admin only }
+
+  /api/pdi/{id}/reset:
+    post:
+      tags: [PDI]
+      summary: Reset PDI report to Pending (clears inspector and notes)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Reset
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PdiReport' }
+
+  /api/pdi/bulk:
+    delete:
+      tags: [PDI]
+      summary: Bulk delete PDI reports — Super Admin only
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ids]
+              properties:
+                ids:
+                  type: array
+                  items: { type: integer }
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:      { type: boolean }
+                  deleted: { type: integer }
+
+  # ─────────────────────────────────────────
+  # YARD
+  # ─────────────────────────────────────────
+
+  /api/yard:
+    get:
+      tags: [Yard]
+      summary: List all yard zones
+      responses:
+        '200':
+          description: Yards
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Yard' }
+
+    post:
+      tags: [Yard]
+      summary: Create a yard zone — Admin / Super Admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, location, capacity]
+              properties:
+                name:     { type: string }
+                location: { type: string }
+                capacity: { type: integer }
+                manager:  { type: string }
+                status:   { type: string, enum: [Active, Inactive], default: Active }
+      responses:
+        '201':
+          description: Yard created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Yard' }
+        '403': { description: Not authorized }
+
+  /api/yard/vehicles:
+    get:
+      tags: [Yard]
+      summary: Orders in Delivery stage with yard / driver tracking
+      responses:
+        '200':
+          description: Yard vehicle tracking list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    order_id:            { type: integer }
+                    customer_name:       { type: string }
+                    order_status:        { type: string }
+                    yard_in_time:        { type: string, format: date-time, nullable: true }
+                    driver_pickup_time:  { type: string, format: date-time, nullable: true }
+                    delivery_confirmed_at: { type: string, format: date-time, nullable: true }
+                    vehicle_model:       { type: string }
+                    registration_number: { type: string }
+                    yard_name:           { type: string }
+                    driver_name:         { type: string, nullable: true }
+
+  /api/yard/{id}/add-stock:
+    post:
+      tags: [Yard]
+      summary: Bulk-add new vehicle stock to a yard (creates inventory records)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [model, temp_numbers]
+              properties:
+                model:
+                  type: string
+                temp_numbers:
+                  type: string
+                  description: JSON-encoded array of temporary registration numbers
+                image:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: Vehicles created in yard
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  created: { type: array, items: { $ref: '#/components/schemas/Vehicle' } }
+                  count:   { type: integer }
+
+  /api/yard/{id}/add-vehicle:
+    patch:
+      tags: [Yard]
+      summary: Assign an existing inventory vehicle to a yard
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [vehicle_id]
+              properties:
+                vehicle_id: { type: integer }
+      responses:
+        '200':
+          description: Vehicle assigned to yard
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:                  { type: integer }
+                  model:               { type: string }
+                  variant:             { type: string }
+                  color:               { type: string }
+                  status:              { type: string }
+                  registration_number: { type: string }
+
+  /api/yard/{id}/vehicles:
+    get:
+      tags: [Yard]
+      summary: List vehicles currently in a yard
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Yard vehicles
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Vehicle' }
+
+  /api/yard/vehicles/{vehicleId}/edit:
+    patch:
+      tags: [Yard]
+      summary: Edit a yard vehicle — Super Admin only
+      parameters:
+        - name: vehicleId
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                model:               { type: string }
+                registration_number: { type: string }
+                status:              { type: string }
+                color:               { type: string }
+                fuel_type:           { type: string }
+                year:                { type: integer }
+      responses:
+        '200':
+          description: Updated vehicle
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Vehicle' }
+        '403': { description: Super Admin only }
+
+  /api/yard/vehicles/{vehicleId}:
+    delete:
+      tags: [Yard]
+      summary: Delete a yard vehicle — Super Admin only
+      parameters:
+        - name: vehicleId
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  deleted: { type: integer }
+
+  /api/yard/vehicles/{orderId}/arrive:
+    patch:
+      tags: [Yard]
+      summary: Record when a vehicle arrives at the yard (sets yard_in_time)
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Arrival recorded
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+
+  # ─────────────────────────────────────────
+  # USERS
+  # ─────────────────────────────────────────
+
+  /api/users:
+    get:
+      tags: [Users]
+      summary: List users (Admin sees all; Manager sees Staff only)
+      responses:
+        '200':
+          description: Users with vehicle counts
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/User' }
+        '403': { description: Access denied }
+
+    post:
+      tags: [Users]
+      summary: Create a user — Admin+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, password, role]
+              properties:
+                name:     { type: string }
+                email:    { type: string, format: email }
+                password: { type: string }
+                role:     { type: string, enum: [Super Admin, Admin, Manager, Staff, Driver, user] }
+      responses:
+        '201':
+          description: User created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '409': { description: Email already in use }
+
+  /api/users/{id}:
+    put:
+      tags: [Users]
+      summary: Edit user name / email / role — Admin+
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, role]
+              properties:
+                name:  { type: string }
+                email: { type: string, format: email }
+                role:  { type: string }
+      responses:
+        '200':
+          description: Updated user
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '403': { description: Insufficient permissions }
+        '404': { description: User not found }
+
+    delete:
+      tags: [Users]
+      summary: Delete a user — Admin+
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+
+  /api/users/{id}/role:
+    patch:
+      tags: [Users]
+      summary: Change a user's role — Admin+
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              properties:
+                role: { type: string }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '400': { description: Cannot change own role }
+
+  /api/users/{id}/block:
+    patch:
+      tags: [Users]
+      summary: Toggle block / unblock a user — Admin+
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '400': { description: Cannot block own account }
+
+  # ─────────────────────────────────────────
+  # DASHBOARD
+  # ─────────────────────────────────────────
+
+  /api/dashboard/stats:
+    get:
+      tags: [Dashboard]
+      summary: KPI snapshot (vehicle count, active orders, revenue, etc.)
+      parameters:
+        - name: days
+          in: query
+          schema: { type: integer, default: 30 }
+      responses:
+        '200':
+          description: Stats
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  totalVehicles:     { type: integer }
+                  activeOrders:      { type: integer }
+                  pendingDeliveries: { type: integer }
+                  dailyRevenue:      { type: number }
+                  newOrders:         { type: integer }
+                  days:              { type: integer }
+
+  /api/dashboard/revenue:
+    get:
+      tags: [Dashboard]
+      summary: Revenue by day for chart
+      parameters:
+        - name: days
+          in: query
+          schema: { type: integer, default: 7 }
+      responses:
+        '200':
+          description: Revenue series
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    day:     { type: string, example: "28 May" }
+                    orders:  { type: integer }
+                    revenue: { type: number }
+
+  /api/dashboard/orders:
+    get:
+      tags: [Dashboard]
+      summary: Recent orders for dashboard table (last 10)
+      parameters:
+        - name: days
+          in: query
+          schema: { type: integer, default: 30 }
+      responses:
+        '200':
+          description: Recent orders
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id:             { type: integer }
+                    customer_name:  { type: string }
+                    vehicle_model:  { type: string }
+                    status:         { type: string }
+                    payment_status: { type: string }
+                    amount:         { type: number }
+                    created_at:     { type: string, format: date-time }
+
+  /api/dashboard/inventory:
+    get:
+      tags: [Dashboard]
+      summary: Vehicle count grouped by status
+      responses:
+        '200':
+          description: Inventory breakdown
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    status: { type: string }
+                    count:  { type: integer }
+
+  /api/dashboard/notifications:
+    get:
+      tags: [Dashboard]
+      summary: Latest 10 notifications (all users — admin view)
+      responses:
+        '200':
+          description: Notifications
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Notification' }
+
+  /api/dashboard/activities:
+    get:
+      tags: [Dashboard]
+      summary: Recent activity feed (orders + vehicles, latest 10)
+      responses:
+        '200':
+          description: Activities
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    type:        { type: string, enum: [order, vehicle] }
+                    id:          { type: integer }
+                    description: { type: string }
+                    created_at:  { type: string, format: date-time }
+
+  # ─────────────────────────────────────────
+  # REPORTS
+  # ─────────────────────────────────────────
+
+  /api/reports:
+    get:
+      tags: [Reports]
+      summary: Operational metrics (conversion rate, fleet utilisation, sales by model)
+      responses:
+        '200':
+          description: Report data
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  metrics:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        metric: { type: string }
+                        value:  { type: string }
+                        change: { type: string }
+                        trend:  { type: string, enum: [up, down] }
+                  sales:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        model: { type: string }
+                        count: { type: integer }
+
+  # ─────────────────────────────────────────
+  # SLA
+  # ─────────────────────────────────────────
+
+  /api/sla/settings:
+    get:
+      tags: [SLA]
+      summary: Get SLA hours configured for all departments
+      responses:
+        '200':
+          description: SLA settings
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id:         { type: integer }
+                    department: { type: string }
+                    sla_hours:  { type: integer }
+                    updated_at: { type: string, format: date-time }
+
+  /api/sla/settings/{department}:
+    put:
+      tags: [SLA]
+      summary: Update SLA hours for a department — Admin / Super Admin
+      parameters:
+        - name: department
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sla_hours]
+              properties:
+                sla_hours: { type: integer, example: 24 }
+      responses:
+        '200':
+          description: Updated SLA setting
+          content:
+            application/json:
+              schema:
+                type: object
+
+  /api/sla/status:
+    get:
+      tags: [SLA]
+      summary: Active orders with SLA status (on_time / warning / breached)
+      responses:
+        '200':
+          description: SLA order list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id:                 { type: integer }
+                    customer_name:      { type: string }
+                    current_department: { type: string }
+                    sla_deadline:       { type: string, format: date-time }
+                    escalated:          { type: boolean }
+                    sla_status:         { type: string, enum: [on_time, warning, breached, no_sla] }
+                    hours_remaining:    { type: number }
+                    vehicle_model:      { type: string }
+
+  /api/sla/escalate/{orderId}:
+    post:
+      tags: [SLA]
+      summary: Manually escalate an order — Admin / Super Admin / Manager
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Escalated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:                 { type: integer }
+                  escalated:          { type: boolean }
+                  current_department: { type: string }
+
+  # ─────────────────────────────────────────
+  # WORKFLOW
+  # ─────────────────────────────────────────
+
+  /api/workflow:
+    get:
+      tags: [Workflow]
+      summary: Summary of all active orders by workflow stage
+      responses:
+        '200':
+          description: Workflow summary
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  orders:
+                    type: array
+                    items: { $ref: '#/components/schemas/Order' }
+                  stages:
+                    type: array
+                    items: { type: string }
+
+  /api/workflow/{orderId}:
+    get:
+      tags: [Workflow]
+      summary: Get workflow stages for a specific order
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Workflow stages
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  stages:
+                    type: array
+                    items: { $ref: '#/components/schemas/WorkflowStage' }
+                  current:
+                    type: object
+                    properties:
+                      current_department: { type: string }
+                      sla_deadline:       { type: string, format: date-time }
+                      escalated:          { type: boolean }
+                      status:             { type: string }
+                  allStages:
+                    type: array
+                    items: { type: string }
+
+  /api/workflow/{orderId}/advance:
+    post:
+      tags: [Workflow]
+      summary: Advance an order to the next workflow stage — Staff+
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                remarks: { type: string }
+      responses:
+        '200':
+          description: Moved to next stage
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  current_department: { type: string, nullable: true }
+                  sla_deadline:       { type: string, format: date-time, nullable: true }
+                  status:             { type: string }
+        '403': { description: Not authorized }
+        '404': { description: Order not found }
+
+  # ─────────────────────────────────────────
+  # AUDIT LOGS
+  # ─────────────────────────────────────────
+
+  /api/audit-logs:
+    get:
+      tags: [Audit Logs]
+      summary: Retrieve audit logs with filters — Admin / Super Admin
+      parameters:
+        - name: user_id
+          in: query
+          schema: { type: integer }
+        - name: action
+          in: query
+          schema: { type: string }
+        - name: entity_type
+          in: query
+          schema: { type: string }
+        - name: from
+          in: query
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          schema: { type: string, format: date }
+        - name: page
+          in: query
+          schema: { type: integer, default: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 50 }
+      responses:
+        '200':
+          description: Paginated audit logs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  logs:
+                    type: array
+                    items: { $ref: '#/components/schemas/AuditLog' }
+                  total: { type: integer }
+        '403': { description: Not authorized }
+
+    post:
+      tags: [Audit Logs]
+      summary: Create an audit log entry
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                user_id:     { type: integer }
+                action:      { type: string }
+                entity_type: { type: string }
+                entity_id:   { type: integer }
+                old_value:   { type: object }
+                new_value:   { type: object }
+                remarks:     { type: string }
+      responses:
+        '201':
+          description: Log created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditLog' }
+
+  # ─────────────────────────────────────────
+  # MAINTENANCE
+  # ─────────────────────────────────────────
+
+  /api/maintenance:
+    get:
+      tags: [Maintenance]
+      summary: List all maintenance records
+      responses:
+        '200':
+          description: Maintenance records
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/MaintenanceRecord' }
+
+    post:
+      tags: [Maintenance]
+      summary: Create a maintenance record — Staff+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [vehicle_id, service_type]
+              properties:
+                vehicle_id:       { type: integer }
+                service_type:     { type: string }
+                service_date:     { type: string, format: date }
+                next_service_date:{ type: string, format: date }
+                odometer:         { type: number }
+                cost:             { type: number }
+                technician:       { type: string }
+                notes:            { type: string }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MaintenanceRecord' }
+
+  /api/maintenance/alerts:
+    get:
+      tags: [Maintenance]
+      summary: Upcoming maintenance alerts (next 30 days / past 7 days)
+      responses:
+        '200':
+          description: Alert records
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/MaintenanceRecord' }
+
+  /api/maintenance/vehicle/{vehicleId}:
+    get:
+      tags: [Maintenance]
+      summary: Get maintenance records for a specific vehicle
+      parameters:
+        - name: vehicleId
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Records
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/MaintenanceRecord' }
+
+  /api/maintenance/{id}:
+    patch:
+      tags: [Maintenance]
+      summary: Update a maintenance record — Staff+
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                service_type:     { type: string }
+                service_date:     { type: string, format: date }
+                next_service_date:{ type: string, format: date }
+                odometer:         { type: number }
+                cost:             { type: number }
+                technician:       { type: string }
+                notes:            { type: string }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MaintenanceRecord' }
+        '404': { description: Record not found }
+
+    delete:
+      tags: [Maintenance]
+      summary: Delete a maintenance record — Admin / Super Admin
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+        '403': { description: Not authorized }
+
+  # ─────────────────────────────────────────
+  # DRIVER
+  # ─────────────────────────────────────────
+
+  /api/driver/tasks:
+    get:
+      tags: [Driver]
+      summary: Get tasks assigned to this driver + unassigned pending tasks
+      responses:
+        '200':
+          description: Tasks
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/DriverTask' }
+
+  /api/driver/all-tasks:
+    get:
+      tags: [Driver]
+      summary: Get ALL driver tasks — Admin / Staff only
+      responses:
+        '200':
+          description: All tasks
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/DriverTask' }
+        '403': { description: Forbidden }
+
+    post:
+      tags: [Driver]
+      summary: Create a driver task — Admin / Staff only
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [to_showroom]
+              properties:
+                vehicle_id:   { type: integer, nullable: true }
+                from_yard_id: { type: integer, nullable: true }
+                to_showroom:  { type: string }
+                driver_id:    { type: integer, nullable: true, description: "If set, task is auto-accepted" }
+                notes:        { type: string }
+                priority:     { type: string, enum: [normal, high, urgent], default: normal }
+      responses:
+        '201':
+          description: Task created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DriverTask' }
+
+  /api/driver/all-tasks/{id}:
+    delete:
+      tags: [Driver]
+      summary: Delete a driver task — Admin / Staff only
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string }
+                  id:      { type: integer }
+
+  /api/driver/tasks/{id}/accept:
+    patch:
+      tags: [Driver]
+      summary: Driver accepts a pending task
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Accepted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DriverTask' }
+        '404': { description: Task not found or already accepted }
+
+  /api/driver/tasks/{id}/pickup:
+    patch:
+      tags: [Driver]
+      summary: Driver marks vehicle picked from yard (in_transit)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: In transit
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DriverTask' }
+
+  /api/driver/tasks/{id}/complete:
+    patch:
+      tags: [Driver]
+      summary: Driver marks delivery as complete
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Completed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DriverTask' }
+
+  /api/driver/location:
+    patch:
+      tags: [Driver]
+      summary: Update driver's current location
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [location]
+              properties:
+                location: { type: string, example: "10.0234,76.3053" }
+      responses:
+        '200':
+          description: Location updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:  { type: string }
+                  location: { type: string }
+
+  /api/driver/list:
+    get:
+      tags: [Driver]
+      summary: List all active Driver users (for task-assignment dropdowns) — Admin / Staff
+      responses:
+        '200':
+          description: Driver list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id:       { type: integer }
+                    name:     { type: string }
+                    email:    { type: string }
+                    location: { type: string, nullable: true }
+
+  /api/driver/avatar:
+    patch:
+      tags: [Driver]
+      summary: Upload / replace driver profile picture
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [avatar]
+              properties:
+                avatar:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: Avatar updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  avatar: { type: string, description: URL of new avatar }
+        '400': { description: No image file provided }
